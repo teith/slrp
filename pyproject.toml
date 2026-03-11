@@ -1,0 +1,84 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "slrp"
+version = "0.1.0"
+description = "Aggregate source code for LLM processing with built-in patching support"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = [
+    "click>=8.1",
+    "pathspec>=0.12",
+]
+
+[project.optional-dependencies]
+rich = ["rich>=13.0"]
+
+[project.scripts]
+slrp = "slrp.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/slrp"]
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.format]
+docstring-code-format = true
+
+[tool.ruff.lint]
+select = [
+    "A",    # builtin shadowing
+    "C4",   # comprehension
+    "E",    # style errors
+    "EXE",  # shebangs
+    "F",    # pyflakes
+    "FA",   # future annotations
+    "FLY",  # f-string upgrades
+    "FURB", # modernize
+    "I",    # imports
+    "ICN",  # import conventions
+    "ISC",  # str concat
+    "PERF", # perflint
+    "PIE",  # misc
+    "PL",   # pylint
+    "PT",   # pytest
+    "Q",    # quotes
+    "RUF",  # ruff-specific
+    "T10",  # debugger
+    "T20",  # print
+    "TC",   # type checking blocks
+    "UP",   # pyupgrade
+    "W",    # warnings
+]
+ignore = [
+    "PIE808",  # range(0, ...)
+    "PLR",     # too opinionated
+    "RUF100",  # unused noqa
+]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["slrp"]
+
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+pythonPlatform = "All"
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.14",
+    "pyright>=1.1.400",
+    "rich>=13.0",
+]

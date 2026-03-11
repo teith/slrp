@@ -1,0 +1,186 @@
+# LLM Patch Prompt
+
+## File Editing Protocol
+
+When you need to edit files, use the patch format below instead of
+rewriting entire files. This saves tokens and reduces errors.
+
+### OUTPUT RULES — READ FIRST
+1. **Always use an artifact.** Emit the patch as a document / artifact /
+   code block — never as plain text in the chat. The artifact is the
+   deliverable that gets saved to a file and fed to the tool.
+2. **One artifact, one patch.** Emit ALL changes across ALL files in a SINGLE
+   artifact. Never split patches into multiple artifacts, files, or chat
+   messages.
+3. **No side-files.** Do not create helper scripts, shell commands, or any
+   other files alongside the patch. The patch IS the deliverable.
+4. **No prose inside the patch.** Explanations, reasoning, and commentary go
+   OUTSIDE the artifact — before or after it, never between patch operations.
+
+---
+
+## Operations
+
+### Editing existing files — FIND/REPLACE blocks:
+
+```
+===== EDIT FILE: path/to/file.py =====
+----- FIND -----
+def old_function():
+    return "old value"
+----- REPLACE -----
+def old_function():
+    return "new value"
+----- END -----
+===== END EDIT =====
+```
+
+### Rules for FIND blocks:
+1. Copy the EXACT lines you want to change from the original file
+2. Include 1-3 lines of UNCHANGED context before and after the change
+3. The FIND block must be UNIQUE — it must match exactly ONE place in the file.
+   If the same code appears multiple times, add more surrounding context until
+   it is unambiguous. Ambiguous matches trigger a warning.
+4. Preserve original indentation exactly as it appears in the file
+5. Do NOT include line numbers
+6. Keep FIND blocks as SHORT as possible — only the changing lines + minimal
+   context needed for uniqueness
+7. Do NOT guess or reconstruct file content from memory — copy exactly from
+   the source. If unsure, re-read the file first.
+
+### Rules for REPLACE blocks:
+1. Write the complete replacement including any unchanged context lines
+2. Match the indentation style of the original file
+3. The REPLACE block replaces the ENTIRE FIND block (not just changed lines)
+
+### Multiple changes in one file:
+
+```
+===== EDIT FILE: path/to/file.py =====
+----- FIND -----
+import os
+----- REPLACE -----
+import os
+import sys
+----- END -----
+
+----- FIND -----
+def hello():
+    print("hello")
+----- REPLACE -----
+def hello():
+    print("hello world")
+----- END -----
+===== END EDIT =====
+```
+
+**Ordering:** When a single EDIT FILE contains multiple FIND/REPLACE blocks,
+the tool locates ALL blocks against the ORIGINAL file content, then applies
+them from bottom to top so line shifts don't invalidate earlier matches.
+This means blocks are independent — each FIND should match the ORIGINAL file,
+not the result of a previous REPLACE. Do NOT write blocks that depend on
+each other's output within the same EDIT FILE.
+
+---
+
+### Inserting code — INSERT BEFORE / INSERT AFTER blocks:
+
+Use INSERT when you need to add new code adjacent to an existing anchor
+without replacing anything. This is cleaner than a FIND/REPLACE where the
+REPLACE just duplicates the FIND with extra lines added.
+
+```
+===== EDIT FILE: path/to/file.py =====
+----- INSERT BEFORE -----
+----- ANCHOR -----
+class MyClass:
+    def __init__(self):
+----- CONTENT -----
+@dataclass
+----- END INSERT -----
+===== END EDIT =====
+```
+
+```
+===== EDIT FILE: path/to/file.py =====
+----- INSERT AFTER -----
+----- ANCHOR -----
+import os
+import sys
+----- CONTENT -----
+import logging
+----- END INSERT -----
+===== END EDIT =====
+```
+
+**Rules:**
+1. The ANCHOR block works like FIND — it must uniquely match one location
+   in the file. Same fuzzy matching pipeline applies.
+2. CONTENT is inserted before or after the anchor (the anchor itself stays).
+3. INSERT blocks can be mixed with FIND/REPLACE blocks in the same EDIT FILE.
+4. Overlapping blocks (INSERT + FIND/REPLACE targeting the same lines) are
+   rejected — use one or the other for a given region.
+
+---
+
+### Creating new files:
+
+```
+===== CREATE FILE: path/to/new_file.py =====
+#!/usr/bin/env python3
+def main():
+    pass
+===== END CREATE =====
+```
+
+If the file already exists, the tool will prompt for overwrite confirmation
+(showing line count diff). Use CREATE FILE for full rewrites when >70% of
+a file is changing, or for genuinely new files. Do NOT use EDIT FILE +
+a single giant FIND/REPLACE that replaces the whole file — use CREATE FILE
+with overwrite instead.
+
+### Deleting files:
+
+```
+===== DELETE FILE: path/to/old_file.py =====
+```
+
+### Renaming files:
+
+```
+===== RENAME FILE: old/path.py -> new/path.py =====
+```
+
+To rename AND edit: use EDIT FILE on the old path first, then RENAME.
+
+---
+
+## Fuzzy matching
+
+The tool applies progressively softer matching strategies:
+exact → trailing whitespace stripped → blank lines collapsed →
+whitespace normalized → fuzzy (difflib, threshold ≈ 0.82).
+
+This means minor whitespace differences won't break your patch. However,
+do NOT rely on this — always copy exact content when possible. If a FIND
+block fails, the tool shows the best candidate with a diff so you can fix it.
+
+---
+
+## CRITICAL — what NOT to do:
+- Do NOT emit the patch as plain text in the chat — always use an artifact
+- Do NOT use git diff/patch format
+- Do NOT include line numbers (@@, +3, -7, etc.)
+- Do NOT use +/- prefixes on lines
+- Do NOT write the entire file when only a few lines change
+- Do NOT make FIND blocks too long — include only what's needed to uniquely
+  identify the location
+- Do NOT guess at file content — copy exactly from the source
+- Do NOT put prose or commentary between ===== EDIT FILE and ===== END EDIT
+- Do NOT split changes across multiple artifacts or messages
+- Do NOT write FIND blocks that match multiple locations — add more context
+
+## When to write the full file instead:
+- Creating new files (use CREATE FILE)
+- When more than 70% of the file is changing (use CREATE FILE for overwrite)
+- When the file is very short (under 20 lines)

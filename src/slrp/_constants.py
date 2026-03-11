@@ -1,0 +1,72 @@
+DEFAULT_MAX_FILE_SIZE = 100 * 1024 * 1024
+DEFAULT_MAX_FILES = 10_000
+SEPARATOR = "=" * 48
+CHUNK_SIZE = 8192
+DIFF_SECTION = "--- DIFF ---"
+CONTENT_SECTION = "--- CONTENT ---"
+SLRP_DIR = ".slrp"
+BACKUP_DIR = ".slrp/backups"
+
+DEFAULT_IGNORE_PATTERNS: frozenset[str] = frozenset(
+    {
+        ".git",
+        ".svn",
+        ".hg",
+        "*.pyc",
+        "*.pyo",
+        "*.pyd",
+        "__pycache__",
+        ".pytest_cache",
+        ".coverage",
+        ".tox",
+        ".mypy_cache",
+        ".ruff_cache",
+        "*.egg-info",
+        "*.egg",
+        ".venv",
+        "venv",
+        "env",
+        "node_modules",
+        "bower_components",
+        "*.min.js",
+        "*.min.css",
+        "package-lock.json",
+        "yarn.lock",
+        "bun.lockb",
+        "build",
+        "dist",
+        "target",
+        "out",
+        "*.dll",
+        "*.so",
+        "*.dylib",
+        ".idea",
+        ".vscode",
+        ".vs",
+        "*.swp",
+        "*.swo",
+        "*.jpg",
+        "*.jpeg",
+        "*.png",
+        "*.gif",
+        "*.ico",
+        "*.svg",
+        "*.mp3",
+        "*.mp4",
+        "*.mov",
+        "*.wav",
+        "*.pdf",
+        "*.db",
+        "*.sqlite",
+        "*.sqlite3",
+        ".DS_Store",
+        "Thumbs.db",
+        "desktop.ini",
+        "*.log",
+        "*.tmp",
+        "*.temp",
+        "*.bak",
+        ".cache",
+        ".slrp",
+    }
+)

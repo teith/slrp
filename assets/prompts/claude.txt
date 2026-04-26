@@ -1,3 +1,5 @@
+
+
 # LLM Patch Prompt
 
 ## File Editing Protocol
@@ -47,6 +49,99 @@ def old_function():
    context needed for uniqueness
 7. Do NOT guess or reconstruct file content from memory — copy exactly from
    the source. If unsure, re-read the file first.
+
+### How to make FIND blocks unique in large files:
+
+Short FIND blocks like `return None` or `pass` will match dozens of places.
+Use these strategies to disambiguate:
+
+- **Add the function/method signature above:** include `def foo(...):` or the
+  line with the unique variable name as leading context.
+- **Add a distinguishing neighbor:** include a line with a unique string
+  literal, variable name, or comment that only appears near your target.
+- **Never rely on generic lines alone:** lines like `return`, `pass`,
+  `else:`, `except Exception:`, `self.logger.info(...)` are almost never
+  unique by themselves. Always anchor them with surrounding context.
+
+Example — BAD (matches 15 places in a 2000-line file):
+```
+----- FIND -----
+        return None
+----- REPLACE -----
+        return default_value
+----- END -----
+```
+
+Example — GOOD (unique because of the function signature context):
+```
+----- FIND -----
+    def get_cached_model(self, key: str) -> Model | None:
+        if key not in self._cache:
+            return None
+----- REPLACE -----
+    def get_cached_model(self, key: str) -> Model | None:
+        if key not in self._cache:
+            return default_value
+----- END -----
+```
+
+### Prefer replacing complete semantic units:
+
+When editing a function, method, class, or loop body, prefer replacing the
+ENTIRE unit rather than surgical single-line patches. This avoids fragile
+matches and makes the intent clear.
+
+- Editing a short function (< 20 lines)? Replace the whole function including
+  its signature and decorators.
+- Editing a loop or conditional block? Replace the entire block.
+- Adding a method to a class? Use INSERT AFTER with the preceding method as
+  anchor, or replace a larger region that includes adjacent methods.
+
+This produces slightly more tokens but dramatically improves match reliability.
+
+### Decorators belong to the NEXT function/class — never split them:
+
+A decorator line (`@something`) is syntactically part of the function or class
+definition that follows it. When your FIND or REPLACE block ends right before
+a decorator, or when you insert code before a decorator, you risk detaching
+the decorator from its function.
+
+**WRONG** — inserts code between decorator and function:
+```
+===== EDIT FILE: app.py =====
+----- INSERT BEFORE -----
+----- ANCHOR -----
+@router.post("/generate")
+async def generate(request: Request):
+----- CONTENT -----
+def helper():
+    return 42
+----- END INSERT -----
+===== END EDIT =====
+```
+Result: `helper()` is inserted between `@router.post` and `def generate`,
+breaking the decorator binding.
+
+**RIGHT** — anchor on the line ABOVE the decorator:
+```
+===== EDIT FILE: app.py =====
+----- INSERT BEFORE -----
+----- ANCHOR -----
+@router.post("/generate")
+----- CONTENT -----
+def helper():
+    return 42
+
+
+----- END INSERT -----
+===== END EDIT =====
+```
+Or even better — INSERT AFTER the preceding function's last line.
+
+**Rule of thumb:** when inserting code near decorated functions, always include
+the decorator AND the `def`/`class` line together as an indivisible unit in
+your FIND or ANCHOR blocks. Never put an ANCHOR or FIND boundary between a
+decorator and its function.
 
 ### Rules for REPLACE blocks:
 1. Write the complete replacement including any unchanged context lines
@@ -120,6 +215,9 @@ import logging
 3. INSERT blocks can be mixed with FIND/REPLACE blocks in the same EDIT FILE.
 4. Overlapping blocks (INSERT + FIND/REPLACE targeting the same lines) are
    rejected — use one or the other for a given region.
+5. **Decorator safety:** never place an ANCHOR between a decorator and its
+   `def`/`class`. Include both the decorator(s) and the definition line
+   in the ANCHOR, or anchor on code above/below the decorated definition.
 
 ---
 
@@ -179,6 +277,22 @@ block fails, the tool shows the best candidate with a diff so you can fix it.
 - Do NOT put prose or commentary between ===== EDIT FILE and ===== END EDIT
 - Do NOT split changes across multiple artifacts or messages
 - Do NOT write FIND blocks that match multiple locations — add more context
+- Do NOT split a decorator from its function/class in FIND, REPLACE, or
+  ANCHOR blocks — always keep `@decorator` + `def`/`class` together
+- Do NOT use a single generic line (like `return None` or `pass`) as the
+  entire FIND block — it will match many places. Add context lines.
+
+## Common mistakes that cause patch failures:
+1. **Reconstructing from memory** instead of copying verbatim. If a file has
+   `self._model` and you write `self.model`, the match fails.
+2. **FIND block too short** in a large file — `return result` matches 20
+   places. Add the function name or a unique neighbor as context.
+3. **Decorator detachment** — inserting code or ending a REPLACE right before
+   `@decorator`, which moves the decorator to the wrong function.
+4. **Stale context** — using file content from an earlier message after
+   multiple edits have been applied. Always work with the latest file state.
+5. **Overlapping edits** — two FIND blocks that cover the same lines. The
+   tool will reject these. Merge them into a single larger FIND/REPLACE.
 
 ## When to write the full file instead:
 - Creating new files (use CREATE FILE)
